@@ -65,13 +65,9 @@ export function prepareSpec(format, at, args, initialIndex) {
     if (found === null) return;
     spec.reordered = true;
     i = found.end;
-    if (found.ok && found.index >= 0 && found.index < args.length) {
-      argIndex = found.index;
-      afterIndex = true;
-    } else {
-      goodArg = false;
-      afterIndex = false;
-    }
+    if (found.ok && found.index >= 0 && found.index < args.length) argIndex = found.index;
+    else goodArg = false;
+    afterIndex = found.ok;
   };
   argumentIndex();
   if (format[i] === '*') {

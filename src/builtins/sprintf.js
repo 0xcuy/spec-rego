@@ -61,13 +61,13 @@ function formatG(value, precision = null) {
   const mantissa = exp === '' ? text : text.slice(0, -exp.length);
   return `${mantissa.replace(/\.0+$/, '').replace(/(\.[0-9]*?)0+$/, '$1')}${exp}`;
 }
-function quoteRuneValue(code) {
-  if (code < 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return "'�'";
-  const ch = String.fromCodePoint(code);
-  if (!/[\u0000-\u001f\u007f]/u.test(ch) && ch !== "'" && ch !== '\\') return `'${ch}'`;
-  const escaped = { 7: '\\a', 8: '\\b', 9: '\\t', 10: '\\n', 11: '\\v', 12: '\\f', 13: '\\r', 39: "\\'", 92: '\\\\' }[code];
+function printableRune(code) { return code === 32 || /^[\p{L}\p{M}\p{N}\p{P}\p{S}]$/u.test(String.fromCodePoint(code)); }
+function quoteRuneValue(code, ascii = false) { const invalid = code < 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff), cp = invalid ? 0xfffd : code, ch = String.fromCodePoint(cp);
+  if (cp !== 39 && cp !== 92 && ((!ascii && printableRune(cp)) || (ascii && cp < 0x80 && printableRune(cp)))) return `'${ch}'`;
+  const escaped = { 7: '\\a', 8: '\\b', 9: '\\t', 10: '\\n', 11: '\\v', 12: '\\f', 13: '\\r', 39: "\\'", 92: '\\\\' }[cp];
   if (escaped !== undefined) return `'${escaped}'`;
-  return code < 0x100 ? `'\\x${code.toString(16).padStart(2, '0')}'` : `'${ch}'`;
+  if (cp < 32 || cp === 0x7f) return `'\\x${cp.toString(16).padStart(2, '0')}'`;
+  return cp < 0x10000 ? `'\\u${cp.toString(16).padStart(4, '0')}'` : `'\\U${cp.toString(16).padStart(8, '0')}'`;
 }
 function badValue(verb, value, spec = null) { return badNative(verb, value, spec); }
 function signedInteger(value, verb, spec = null) {
@@ -221,7 +221,7 @@ function asciiQuote(text) { let out = '"';
 
 function quotedFormat(value, spec) {
   const native = nativeOf(value);
-  if (native.type === 'int64') return quoteRuneValue(Number(native.int));
+  if (native.type === 'int64') return quoteRuneValue(Number(native.int), spec.flags.plus);
   if (native.type !== 'string') return badNative('q', value, spec);
   const text = precisionText(native.string, spec.precision);
   if (spec.flags.sharp && !text.includes('`') && !/[\u0000-\u001f\u007f]/u.test(text)) return `\`${text}\``;
@@ -290,7 +290,7 @@ function sprintf([format, args]) {
       continue;
     }
     const prefix = `${spec.badWidth ? '%!(BADWIDTH)' : ''}${spec.badPrec ? '%!(BADPREC)' : ''}`;
-    if (spec.explicitBad) out += `%!${spec.verb}(BADINDEX)`;
+    if (spec.explicitBad) out += `${prefix}%!${spec.verb}(BADINDEX)`;
     else if (spec.missing && spec.verb !== undefined && spec.verb !== '') out += `${prefix}%!${spec.verb}(MISSING)`;
     else out += prefix + pad(rawValue(args[spec.inputIndex], spec), spec);
     argIndex = spec.nextIndex;
